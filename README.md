@@ -76,19 +76,6 @@ chmod +x install_launcher.sh
 
 The launcher points to your current project directory and its `.venv`; reinstall it if you move the checkout.
 
-## Moving an existing installation to the src layout
-
-For the one-time migration, **close the app**, back up the project, and copy the update ZIP files into the repository root (keep the paths). Run:
-
-```bash
-chmod +x migrate_to_src.sh
-./migrate_to_src.sh
-```
-
-This moves the existing `personal_finances/` directory to `src/personal_finances/`, without overwriting an existing destination. The source folder should no longer remain in the project root. The `desktop.py` entry point and tests add `src/` to Python's import path, so you can keep running `python desktop.py` without reinstalling your virtual environment. For an editable installation used by other tooling, optionally run `pip install -e .`. If you already moved the directory manually, running the script again is safe.
-
-Data stored under `~/.local/share/personal-finances/` (or your configured storage paths) is not moved.
-
 ## Storage location changes
 
 Settings lets you type absolute paths for the database and backup directories. In the native Ubuntu desktop window, Browse and Open Folder use the local file manager. Data is copied to the new locations when you save; **fully close and restart the app** before making new transactions. The original source files are not deleted, so verify your data in the new location and make a backup before manually cleaning up old copies. Do not select an existing database destination.
