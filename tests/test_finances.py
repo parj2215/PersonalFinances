@@ -1,9 +1,13 @@
 """Run with: python -m unittest discover -s tests -v"""
 import os
+import sys
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+
+# Import the src-layout package without requiring an editable installation.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 # Set an isolated data dir before importing any application modules.
 _TMP = tempfile.TemporaryDirectory(prefix="finances-tests-")
@@ -47,6 +51,20 @@ class FinanceTests(unittest.TestCase):
         balances = {r["name"]: r["balance_cents"] for r in db.get_account_balances("2026-11-30")}
         self.assertEqual(balances, {"Checking": 115000, "Savings": 15000})
         self.assertEqual(db.get_monthly_summary("2026-12", "2026-12-31")["income_cents"], 0)
+
+    def test_pie_chart_aggregates_and_month_markers(self):
+        db.add_category("Food", "expense")
+        with db.get_connection() as conn:
+            food = conn.execute("SELECT id FROM categories WHERE name='Food'").fetchone()[0]
+        db.save_transaction("2026-01-03", "Rent", "expense", 30000, self.expense, self.account, None)
+        db.save_transaction("2026-01-05", "Groceries", "expense", 10000, food, self.account, None)
+        db.save_transaction("2026-02-05", "Groceries", "expense", 20000, food, self.account, None)
+        db.save_transaction("2026-02-06", "Salary", "income", 50000, self.income, None, self.account)
+        db.save_transaction("2026-02-07", "Transfer", "transfer", 1000, None, self.account, self.savings)
+        self.assertEqual(db.get_transaction_months(), ["2026-01", "2026-02"])
+        self.assertEqual({row["label"]: row["value"] for row in db.get_category_spending("2026-01")}, {"Rent": 30000, "Food": 10000})
+        self.assertEqual({row["label"]: row["value"] for row in db.get_category_monthly_spending(food, 2026)}, {"2026-01": 10000, "2026-02": 20000})
+        self.assertEqual(db.get_category_spending("2026-03"), [])
 
     def test_half_yearly_end_date_and_price_override(self):
         contract = db.save_contract("Insurance", "expense", 12000, self.expense, self.account, "half-yearly", "2026-01-31", "2027-01-31", "")

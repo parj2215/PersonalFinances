@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Settings - Personal Finances{% endblock %}
+{% block content %}
+<header class="page-header"><h1>Settings</h1></header>
+<section class="card">
+    <h3>Appearance</h3>
+    <div class="theme-control">
+        <span class="theme-option" id="theme-light-label">Light</span>
+        <label class="theme-switch" for="theme-toggle">
+            <input id="theme-toggle" type="checkbox" role="switch" aria-label="Dark mode"
+                   aria-describedby="theme-saving-status" {% if current_theme == 'dark' %}checked{% endif %}>
+            <span class="theme-slider" aria-hidden="true"></span>
+        </label>
+        <span class="theme-option" id="theme-dark-label">Dark</span>
+    </div>
+    <p class="muted" id="theme-saving-status" role="status" aria-live="polite">Your preference is saved automatically.</p>
+</section>
+<section class="card section-spacing">
+    <h3>Storage locations</h3>
+    <p class="muted">Locations apply after restarting the application. Existing files are copied safely; the original files remain as a fallback.</p>
+    <form method="POST" action="{{ url_for('change_storage') }}" class="settings-form" id="storage-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-group"><label for="database-location">Database directory</label>
+            <div class="path-row"><input id="database-location" name="database_dir" type="text" value="{{ database_dir }}" required>
+            <button type="button" class="secondary-button choose-folder" data-field="database-location">Browse</button>
+            <button type="button" class="secondary-button open-folder" data-path="{{ database_dir }}">Open folder</button></div>
+        </div>
+        <div class="form-group"><label for="backup-location">Backup directory</label>
+            <div class="path-row"><input id="backup-location" name="backup_dir" type="text" value="{{ backup_dir }}" required>
+            <button type="button" class="secondary-button choose-folder" data-field="backup-location">Browse</button>
+            <button type="button" class="secondary-button open-folder" data-path="{{ backup_dir }}">Open folder</button></div>
+        </div>
+        <button type="submit">Save locations</button>
+        <p class="muted" id="native-folder-hint">Browse and Open folder are available in the Ubuntu desktop app. You can also type a path.</p>
+    </form>
+</section>
+<section class="card section-spacing"><h3>Application information</h3><p>Personal Finances · SQLite · Local storage · No cloud synchronization</p></section>
+<section class="card section-spacing">
+    <div class="table-toolbar"><h3>Database Backups</h3>
+        <button type="button" id="create-backup">Create backup</button></div>
+    <p class="muted">Automatic backups are made when you open the application if 14 days have passed since the last automatic backup. Manual backups do not reset this schedule.</p>
+    <div class="table-container"><table class="transactions-table"><thead>
+        <tr><th>Created</th><th>Type</th><th>Size</th><th>Actions</th></tr>
+    </thead><tbody>
+    {% for backup in backups %}
+      <tr><td>{{ backup.created }}</td><td>{{ backup.kind | capitalize }}</td>
+          <td>{{ (backup.size / 1024) | round(1) }} KiB</td>
+          <td class="row-actions"><a class="secondary-button backup-download" href="{{ url_for('download_backup', filename=backup.name) }}">Download</a>
+              <button type="button" class="danger-button delete-backup" data-name="{{ backup.name }}">Delete</button></td></tr>
+    {% else %}<tr><td colspan="4">No backups yet.</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endblock %}

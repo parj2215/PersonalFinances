@@ -26,7 +26,11 @@ Contracts - Personal Finances
                 Month:
             </label>
             <input
-                type="month"
+                type="text"
+                class="month-picker"
+                autocomplete="off"
+                readonly
+                data-occupied-months="{{ occupied_months | tojson | forceescape }}"
                 id="contract-month"
                 name="month"
                 value="{{ selected_month }}"

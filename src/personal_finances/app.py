@@ -1,19 +1,23 @@
 import calendar
 import sqlite3
 import secrets
+import json
+from pathlib import Path
+from contextlib import closing
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, send_file, session, url_for
 
-from .storage import SECRET_PATH, prepare_storage
+from .storage import SECRET_PATH, prepare_storage, DATABASE_DIR, BACKUP_DIR, DATABASE_PATH, CONFIG_PATH, APP_DATA_DIR
 from .backups import create_backup, delete_backup, get_backup_path, list_backups, maybe_create_automatic_backup
 from .database import (
     initialize_database, get_accounts, add_account, update_account, delete_account, get_account_balances,
     get_categories, add_category, update_category, delete_category,
     get_transactions, save_transaction, delete_transaction,
     get_monthly_summary, get_cumulative_saldo, get_monthly_report,
+    get_transaction_months, get_category_spending, get_category_monthly_spending,
     get_contracts, get_contract, save_contract, delete_contract,
     get_contract_prices, set_contract_price, get_contract_schedule, confirm_contract_payment,
 )
@@ -29,6 +33,35 @@ if not SECRET_PATH.exists():
 app.secret_key = SECRET_PATH.read_bytes()
 initialize_database()
 maybe_create_automatic_backup()
+
+# Appearance settings are independent from storage paths and the webview port.
+APPEARANCE_PATH = APP_DATA_DIR / "appearance.json"
+
+def get_theme():
+    try:
+        preference = json.loads(APPEARANCE_PATH.read_text(encoding="utf-8"))
+        return "light" if preference.get("theme") == "light" else "dark"
+    except (OSError, ValueError, AttributeError):
+        return "dark"
+
+@app.context_processor
+def inject_theme():
+    return {"current_theme": get_theme()}
+
+@app.route("/settings/appearance", methods=["POST"])
+def save_appearance():
+    payload = request.get_json(silent=True) or {}
+    theme = payload.get("theme")
+    if theme not in ("light", "dark"):
+        return jsonify({"error": "Invalid theme"}), 400
+    try:
+        temp = APPEARANCE_PATH.with_suffix(".tmp")
+        temp.write_text(json.dumps({"theme": theme}), encoding="utf-8")
+        temp.chmod(0o600)
+        temp.replace(APPEARANCE_PATH)
+    except OSError:
+        return jsonify({"error": "Could not save appearance settings"}), 500
+    return jsonify({"theme": theme})
 
 # Csrf protection
 
@@ -135,7 +168,18 @@ def dashboard():
         monthly_expenses=monthly_expenses,
         monthly_saldo=monthly_saldo,
         cumulative_saldo=cumulative_saldo,
-        selected_month=selected_month)
+        selected_month=selected_month,
+        occupied_months=get_transaction_months(),
+        category_spending=get_category_spending(selected_month),
+        yearly_saldo=[{
+            "month": calendar.month_abbr[month],
+            "saldo": (lambda totals: totals["income_cents"] - totals["expenses_cents"])(
+                get_monthly_summary(
+                    f"{selected_month[:4]}-{month:02d}",
+                    min(date(int(selected_month[:4]), month, calendar.monthrange(int(selected_month[:4]), month)[1]), date.today()).isoformat()
+                )
+            )
+        } for month in range(1, 13)])
 
 # Transactions page
 
@@ -148,7 +192,7 @@ def transactions():
     return render_template("transactions.html",
         active_page="transactions",
         transactions=transaction_list,
-        selected_month=selected_month,
+        selected_month=selected_month, occupied_months=get_transaction_months(),
         sort_by=sort_by, order=order)
 
 # Contracts page
@@ -169,7 +213,7 @@ def contracts():
     return render_template("contracts.html",
         active_page="contracts",
         contracts=contract_list, schedule=payment_schedule,
-        selected_month=selected_month,
+        selected_month=selected_month, occupied_months=get_transaction_months(),
         sort_by=sort_by, order=order,
         payment_sort=payment_sort, payment_order=payment_order,
         today=date.today().isoformat())
@@ -201,7 +245,68 @@ def reports():
 def settings():
     return render_template("settings.html",
         active_page="settings",
-        categories=get_categories(), backups=list_backups())
+        backups=list_backups(), database_dir=str(DATABASE_DIR), backup_dir=str(BACKUP_DIR))
+
+# Categories page
+
+@app.route("/categories")
+def categories():
+    return render_template("categories.html", active_page="categories", categories=get_categories())
+
+@app.route("/api/category-spending")
+def category_spending():
+    try:
+        category_id = parse_id(request.args.get("category_id"), required=True)
+        year = int(request.args.get("year"))
+        if not 1 <= year <= 9999 or category_id not in {r["id"] for r in get_categories() if r["type"] == "expense"}:
+            raise ValueError("Invalid category or year")
+        return jsonify(get_category_monthly_spending(category_id, year))
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid category or year"}), 400
+
+@app.route("/settings/storage", methods=["POST"])
+def change_storage():
+    """Copy data without deleting originals. New locations take effect on restart."""
+    import shutil
+    import sqlite3 as sqlite
+    try:
+        raw_db = request.form.get("database_dir", "").strip()
+        raw_backup = request.form.get("backup_dir", "").strip()
+        if not raw_db or not raw_backup:
+            raise ValueError("Both locations are required")
+        if not Path(raw_db).expanduser().is_absolute() or not Path(raw_backup).expanduser().is_absolute():
+            raise ValueError("Use absolute directory paths")
+        new_db = Path(raw_db).expanduser().resolve()
+        new_backup = Path(raw_backup).expanduser().resolve()
+        if new_db == new_backup:
+            raise ValueError("Choose separate database and backup directories")
+        for directory in (new_db, new_backup):
+            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        destination = new_db / "finances.db"
+        if destination != DATABASE_PATH:
+            if destination.exists():
+                raise ValueError("Target database already exists. Choose an empty directory to avoid overwriting data")
+            with closing(sqlite.connect(DATABASE_PATH)) as source, closing(sqlite.connect(destination)) as target:
+                source.backup(target)
+                if target.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise RuntimeError("Database copy verification failed")
+            destination.chmod(0o600)
+        if new_backup != BACKUP_DIR:
+            for old in BACKUP_DIR.iterdir():
+                if old.is_file() and old.suffix == ".db":
+                    target = new_backup / old.name
+                    if target.exists():
+                        raise ValueError(f"Backup already exists at destination: {old.name}")
+                    shutil.copy2(old, target)
+                    target.chmod(0o600)
+        tmp = CONFIG_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"database_dir": str(new_db), "backup_dir": str(new_backup)}))
+        tmp.chmod(0o600)
+        tmp.replace(CONFIG_PATH)
+        flash("Locations saved and data copied. Close and reopen the app to use the new locations.", "success")
+    except (OSError, ValueError, RuntimeError, sqlite.DatabaseError) as error:
+        flash(f"Storage location was not changed: {error}", "error")
+    return redirect(url_for("settings"))
 
 # Account management
 
@@ -261,7 +366,7 @@ def create_category():
         flash("Category created successfully", "success")
     except (ValueError, KeyError, sqlite3.IntegrityError) as error:
         flash(str(error), "error")
-    return redirect(url_for("settings"))
+    return redirect(url_for("categories"))
 
 @app.route("/api/categories/<int:category_id>", methods=["PUT"])
 def edit_category(category_id):

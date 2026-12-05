@@ -6,7 +6,11 @@
     <form method="GET" action="{{ url_for('dashboard') }}">
         <label for="dashboard-month">Month:</label>
         <input
-            type="month"
+            type="text"
+                class="month-picker"
+                autocomplete="off"
+                readonly
+                data-occupied-months="{{ occupied_months | tojson | forceescape }}"
             id="dashboard-month"
             name="month"
             value="{{ selected_month }}"
@@ -70,5 +74,14 @@
         <p>No accounts have been created yet.</p>
         {% endfor %}
     </div>
+</section>
+<section class="chart-grid">
+    <article class="card"><h3>Expenses by category · {{ selected_month }}</h3>
+        <div class="pie-chart" id="category-pie" data-items="{{ category_spending | tojson | forceescape }}"></div>
+    </article>
+    <article class="card"><h3>Monthly saldo · {{ selected_month[:4] }}</h3>
+        <p class="muted">Income minus expenses for each month (€). No carry-over from previous months.</p>
+        <div class="saldo-chart" id="yearly-saldo-chart" data-items="{{ yearly_saldo | tojson | forceescape }}"></div>
+    </article>
 </section>
 {% endblock %}

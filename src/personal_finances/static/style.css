@@ -600,3 +600,67 @@ select option {
     background-color: var(--bg-primary);
     color: var(--text-primary);
 }
+/* Light theme and standalone pickers */
+:root[data-theme="light"] {
+    --bg-primary: #f3f6fb;
+    --bg-secondary: #ffffff;
+    --bg-sidebar: #e8eef8;
+    --text-primary: #172235;
+    --text-secondary: #56657b;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --border: #ccd6e5;
+    --positive: #15803d;
+    --negative: #dc2626;
+}
+/* Two-position, accessible appearance switch. Checked = dark. */
+.theme-control { display:flex; align-items:center; gap:14px; }
+.theme-option { font-weight:600; color:var(--text-secondary); transition:color .2s; }
+:root[data-theme="light"] #theme-light-label,
+:root[data-theme="dark"] #theme-dark-label { color:var(--text-primary); }
+.theme-switch { display:inline-block; position:relative; width:52px; height:30px; cursor:pointer; }
+.theme-switch input { position:absolute; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; z-index:1; }
+.theme-slider { display:block; height:100%; width:100%; border-radius:999px; background:#9ca3af; box-shadow:inset 0 0 0 1px var(--border); transition:background .2s; }
+.theme-slider::before { content:""; position:absolute; top:4px; left:4px; height:22px; width:22px; border-radius:50%; background:white; box-shadow:0 1px 3px #0004; transition:transform .2s; }
+.theme-switch input:checked + .theme-slider { background:#2563eb; }
+.theme-switch input:checked + .theme-slider::before { transform:translateX(22px); }
+.theme-switch input:focus-visible + .theme-slider { outline:2px solid var(--accent); outline-offset:3px; }
+.theme-switch input:disabled + .theme-slider { opacity:.65; cursor:progress; }
+.path-row {display:flex; gap:8px; flex-wrap:wrap;}
+.path-row input {flex:1; min-width:260px;}
+.picker-wrapper {position:relative; display:inline-flex; align-items:center; max-width:100%; gap:4px;}
+.picker-wrapper input {min-width:0; flex:1; cursor:text;}
+.picker-wrapper .month-picker {cursor:pointer;}
+.picker-trigger {padding:8px 10px; white-space:nowrap;}
+.picker-popover {position:absolute; z-index:9999; top:calc(100% + 6px); left:0; width:290px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--bg-secondary); box-shadow:0 12px 30px #0005; color:var(--text-primary);}
+.picker-popover[hidden] {display:none;}
+.picker-heading {display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;}
+.picker-heading button {padding:6px 12px;}
+.picker-grid {display:grid; grid-template-columns:repeat(7,1fr); gap:3px;}
+.month-picker + .picker-trigger + .picker-popover .picker-grid {grid-template-columns:repeat(3,1fr);}
+.picker-cell {font-size:12px; padding:9px 2px; min-height:32px;}
+.picker-cell.empty-month {opacity:.35;}
+.picker-cell.empty-month:hover {opacity:.75;}
+.chart-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; margin-top:18px;}
+.chart-grid .card {min-width:0;}
+.chart-filters {display:flex; align-items:center; gap:9px; flex-wrap:wrap;}
+.chart-filters select {max-width:180px;}
+.chart-filters input {width:90px;}
+.pie-chart {min-height:280px; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--text-secondary);}
+.pie-chart svg {width:100%; max-width:430px; height:auto;}
+.pie-label {font-size:11px; font-weight:700; fill:#fff; paint-order:stroke; stroke:#16203499; stroke-width:2px; stroke-linejoin:round;}
+.picker-wrapper {width:100%;}
+.picker-wrapper .month-picker {min-width:105px;}
+:root[data-theme="light"] .toast { background:#fff; }
+:root[data-theme="light"] .backup-download { background:#e2e8f0; color:#172235; }
+:root[data-theme="light"] .secondary-button { background:#e2e8f0; color:#172235; }
+
+/* Dashboard annual monthly saldo line chart */
+.saldo-chart { width:100%; min-height:270px; }
+.saldo-chart svg { width:100%; height:auto; display:block; }
+.saldo-grid { stroke:var(--border); stroke-width:1; }
+.saldo-zero { stroke:var(--text-secondary); stroke-width:1.5; stroke-dasharray:5 4; }
+.saldo-axis { fill:var(--text-secondary); font-size:12px; }
+.saldo-line { fill:none; stroke:var(--accent); stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
+.saldo-point { fill:var(--accent); stroke:var(--bg-secondary); stroke-width:2; }
+.saldo-point:focus { outline:none; stroke:var(--text-primary); stroke-width:3; }

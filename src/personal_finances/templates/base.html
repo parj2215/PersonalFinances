@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{ current_theme }}">
 <head>
     <meta charset="UTF-8">
     <meta
@@ -21,6 +21,7 @@
     >
 </head>
 <body>
+
 <div class="app-container">
     <!-- SIDEBAR -->
     <aside class="sidebar">
@@ -34,6 +35,7 @@
                 ('contracts', 'Contracts'),
                 ('accounts', 'Accounts'),
                 ('reports', 'Reports'),
+                ('categories', 'Categories'),
                 ('settings', 'Settings')
             ] %}
             <a
@@ -64,6 +66,7 @@
 {% include "components/price_modal.html" %}
 {% include "components/manage_modals.html" %}
 <!-- JAVASCRIPT -->
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
 <script
     src="{{ url_for('static', filename='main.js') }}"
 ></script>

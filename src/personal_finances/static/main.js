@@ -699,6 +699,178 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
+// Native desktop folder actions (not exposed to a remote web browser).
+document.querySelectorAll('.choose-folder').forEach(button => button.addEventListener('click', async () => {
+    if (!window.pywebview?.api) return uiNotify('Folder browsing requires the Ubuntu desktop app. You can type a path instead.');
+    const path = await window.pywebview.api.choose_directory();
+    if (path) document.getElementById(button.dataset.field).value = path;
+}));
+document.querySelectorAll('.open-folder').forEach(button => button.addEventListener('click', async () => {
+    if (!window.pywebview?.api) return uiNotify('Open folder is available only in the Ubuntu desktop app.');
+    try { await window.pywebview.api.open_directory(button.dataset.path); }
+    catch (error) { uiNotify(String(error)); }
+}));
+
+// Custom picker: text entry and clickable calendar for specific dates;
+// separate month/year picker for dashboard/list filters.
+function makePicker(input, monthOnly) {
+    const wrapper = document.createElement('span');
+    wrapper.className = 'picker-wrapper';
+    input.parentNode.insertBefore(wrapper, input);
+    wrapper.appendChild(input);
+    const trigger = document.createElement('button');
+    trigger.type = 'button'; trigger.className = 'picker-trigger secondary-button';
+    trigger.textContent = '▦'; trigger.setAttribute('aria-label', 'Open calendar');
+    wrapper.appendChild(trigger);
+    const popup = document.createElement('div');
+    popup.className = 'picker-popover'; popup.hidden = true;
+    // Dialogs require the popup to remain inside the dialog's DOM subtree.
+    wrapper.appendChild(popup);
+    const parsed = input.value.match(/^(\d{4})-(\d{2})/);
+    let year = parsed ? +parsed[1] : new Date().getFullYear();
+    let month = parsed ? +parsed[2] - 1 : new Date().getMonth();
+    let occupied = [];
+    try { occupied = JSON.parse(input.dataset.occupiedMonths || '[]'); } catch (_) {}
+    function close() { popup.hidden = true; }
+    function pick(value) {
+        input.value = value; input.dispatchEvent(new Event('change', { bubbles: true })); close();
+    }
+    function render() {
+        popup.replaceChildren();
+        const heading = document.createElement('div'); heading.className = 'picker-heading';
+        const prev = document.createElement('button'); prev.textContent = '‹'; prev.type = 'button';
+        const title = document.createElement('strong');
+        title.textContent = monthOnly ? String(year) : new Date(year, month).toLocaleString('en', { month: 'long', year: 'numeric' });
+        const next = document.createElement('button'); next.textContent = '›'; next.type = 'button';
+        prev.onclick = () => { if (monthOnly) year--; else { month--; if (month < 0) { month=11; year--; } } render(); };
+        next.onclick = () => { if (monthOnly) year++; else { month++; if (month > 11) { month=0; year++; } } render(); };
+        heading.append(prev, title, next); popup.appendChild(heading);
+        const grid = document.createElement('div'); grid.className = 'picker-grid';
+        if (monthOnly) {
+            for (let m = 0; m < 12; m++) {
+                const key = `${String(year).padStart(4,'0')}-${String(m+1).padStart(2,'0')}`;
+                const cell = document.createElement('button'); cell.type = 'button';
+                cell.textContent = new Date(2024,m,1).toLocaleString('en',{month:'short'});
+                cell.className = 'picker-cell' + (occupied.includes(key) ? '' : ' empty-month');
+                cell.title = occupied.includes(key) ? 'Transactions recorded' : 'No transactions recorded';
+                cell.onclick = () => pick(key); grid.appendChild(cell);
+            }
+        } else {
+            const first = new Date(year,month,1).getDay();
+            const offset = (first+6)%7;
+            for (let i=0;i<offset;i++) grid.appendChild(document.createElement('span'));
+            const count = new Date(year,month+1,0).getDate();
+            for (let day=1;day<=count;day++) {
+                const cell = document.createElement('button');cell.type='button'; cell.className='picker-cell';cell.textContent=day;
+                cell.onclick = () => pick(`${String(year).padStart(4,'0')}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`);
+                grid.appendChild(cell);
+            }
+        }
+        popup.appendChild(grid);
+    }
+    trigger.onclick = () => { if (popup.hidden) { document.querySelectorAll('.picker-popover').forEach(p => p.hidden = true); render(); popup.hidden = false; } else close(); };
+    if (monthOnly) input.addEventListener('click', () => trigger.click());
+    document.addEventListener('click', event => { if (!wrapper.contains(event.target)) close(); });
+    input.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+}
+document.querySelectorAll('.date-picker').forEach(input => makePicker(input, false));
+document.querySelectorAll('.month-picker').forEach(input => makePicker(input, true));
+
+// Lightweight SVG pie charts: percentages and category/month names printed directly on slices.
+function drawPie(element, rows) {
+    if (!element) return;
+    element.replaceChildren();
+    const data = rows.filter(r => Number(r.value) > 0);
+    const total = data.reduce((sum,r) => sum + Number(r.value), 0);
+    if (!total) { element.textContent = 'No expenses recorded for this selection.'; return; }
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS,'svg');
+    svg.setAttribute('viewBox','0 0 420 340');
+    svg.setAttribute('role','img'); svg.setAttribute('aria-label','Pie chart: '+data.map(r=>`${r.label} ${(r.value/total*100).toFixed(1)}%`).join(', '));
+    const cx=210,cy=168,r=150;
+    let start=-Math.PI/2;
+    data.forEach((row,index) => {
+        const portion = Number(row.value)/total;
+        const end = start+2*Math.PI*portion;
+        const color = `hsl(${(index*137.5+212)%360} 65% 54%)`;
+        const path = document.createElementNS(svgNS,'path');
+        const polar = a => [cx+r*Math.cos(a),cy+r*Math.sin(a)];
+        const a=polar(start),b=polar(end);
+        const d=portion>=0.999999
+            ? `M ${cx-r} ${cy} a ${r} ${r} 0 1 0 ${2*r} 0 a ${r} ${r} 0 1 0 ${-2*r} 0`
+            : `M ${cx} ${cy} L ${a[0]} ${a[1]} A ${r} ${r} 0 ${portion>0.5?1:0} 1 ${b[0]} ${b[1]} Z`;
+        path.setAttribute('d',d);path.setAttribute('fill',color);path.setAttribute('stroke','var(--bg-secondary)');path.setAttribute('stroke-width','2');
+        const title=document.createElementNS(svgNS,'title'); title.textContent=`${row.label}: €${(row.value/100).toFixed(2)} (${(portion*100).toFixed(1)}%)`;path.appendChild(title);svg.appendChild(path);
+        const mid=(start+end)/2,rad=portion<0.08 ? 122 : 92;
+        const label=document.createElementNS(svgNS,'text');label.setAttribute('x',cx+rad*Math.cos(mid));label.setAttribute('y',cy+rad*Math.sin(mid));label.setAttribute('text-anchor','middle');label.setAttribute('dominant-baseline','middle');
+        label.setAttribute('class','pie-label');
+        const short=String(row.label).length>13?String(row.label).slice(0,12)+'…':String(row.label);
+        const line=document.createElementNS(svgNS,'tspan');line.textContent=short;line.setAttribute('x',label.getAttribute('x'));
+        label.appendChild(line);
+        const pct=document.createElementNS(svgNS,'tspan');pct.textContent=`${(portion*100).toFixed(1)}%`;pct.setAttribute('x',label.getAttribute('x'));pct.setAttribute('dy','1.2em');label.appendChild(pct);
+        // Extremely thin slices use hover titles instead of overlapping labels.
+        if (portion>=0.045) svg.appendChild(label);
+        start=end;
+    });
+    element.appendChild(svg);
+}
+const catPie=document.getElementById('category-pie');
+if(catPie) {
+    drawPie(catPie,JSON.parse(catPie.dataset.items));
+
+}
+
+
+// Monthly saldo (not cumulative) across the dashboard's selected year.
+function drawSaldoChart(element, rows) {
+    if (!element) return;
+    element.replaceChildren();
+    const values = rows.map(row => Number(row.saldo) / 100);
+    if (values.length !== 12 || values.some(value => !Number.isFinite(value))) {
+        element.textContent = 'Saldo information unavailable.';
+        return;
+    }
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 640 330');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Monthly saldo in euros: ' + rows.map((row, i) => `${row.month}: ${values[i].toFixed(2)}`).join(', '));
+    const add = (tag, attrs, value) => {
+        const node = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([key, val]) => node.setAttribute(key, val));
+        if (value !== undefined) node.textContent = value;
+        svg.appendChild(node);
+        return node;
+    };
+    const left = 64, right = 618, top = 26, bottom = 277;
+    let min = Math.min(0, ...values), max = Math.max(0, ...values);
+    const range = max - min || 1;
+    const padding = range * 0.1;
+    min -= padding; max += padding;
+    const x = index => left + index * (right - left) / 11;
+    const y = value => bottom - (value - min) / (max - min) * (bottom - top);
+    const money = value => new Intl.NumberFormat(undefined, {style: 'currency', currency: 'EUR', maximumFractionDigits: 0}).format(value);
+    for (let i = 0; i <= 4; i++) {
+        const amount = min + (max - min) * i / 4;
+        const yy = y(amount);
+        add('line', {x1: left, y1: yy, x2: right, y2: yy, class: 'saldo-grid'});
+        add('text', {x: left - 8, y: yy + 4, 'text-anchor': 'end', class: 'saldo-axis'}, money(amount));
+    }
+    add('line', {x1: left, y1: y(0), x2: right, y2: y(0), class: 'saldo-zero'});
+    const points = values.map((value, i) => `${x(i)},${y(value)}`).join(' ');
+    add('polyline', {points, class: 'saldo-line'});
+    rows.forEach((row, i) => {
+        add('text', {x: x(i), y: bottom + 21, 'text-anchor': 'middle', class: 'saldo-axis'}, row.month);
+        const dot = add('circle', {cx: x(i), cy: y(values[i]), r: 5, class: 'saldo-point', tabindex: 0});
+        const title = document.createElementNS(ns, 'title');
+        title.textContent = `${row.month}: ${new Intl.NumberFormat(undefined, {style:'currency',currency:'EUR'}).format(values[i])}`;
+        dot.appendChild(title);
+    });
+    element.appendChild(svg);
+}
+const yearlySaldoChart = document.getElementById('yearly-saldo-chart');
+if (yearlySaldoChart) drawSaldoChart(yearlySaldoChart, JSON.parse(yearlySaldoChart.dataset.items));
+
     // Initial state
 
     updateTransactionFields();

@@ -9,6 +9,11 @@ if [[ ! -x "$PYTHON" ]]; then
     exit 1
 fi
 
+if [[ ! -f "$ROOT/src/personal_finances/app.py" ]]; then
+    echo "Application package missing." >&2
+    exit 1
+fi
+
 mkdir -p "$HOME/.local/share/applications"
 
 cat > "$HOME/.local/share/applications/personal-finances.desktop" <<EOF

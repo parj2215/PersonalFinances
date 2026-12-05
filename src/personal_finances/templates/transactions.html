@@ -13,7 +13,11 @@
         <form method="GET" action="{{ url_for('transactions') }}">
             <label for="month">Month:</label>
             <input
-                type="month"
+                type="text"
+                class="month-picker"
+                autocomplete="off"
+                readonly
+                data-occupied-months="{{ occupied_months | tojson | forceescape }}"
                 id="month"
                 name="month"
                 value="{{ selected_month }}"

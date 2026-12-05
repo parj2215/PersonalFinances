@@ -1060,3 +1060,28 @@ if __name__ == "__main__":
     initialize_database()
 
     print("Database initialized successfully.")
+
+
+def get_transaction_months():
+    """Months with at least one recorded transaction."""
+    with closing(get_connection()) as connection:
+        return [r[0] for r in connection.execute("SELECT DISTINCT substr(date,1,7) FROM transactions ORDER BY 1")]
+
+def get_category_spending(month):
+    """Recorded expenses by category within the selected month, in cents."""
+    with closing(get_connection()) as connection:
+        return [dict(row) for row in connection.execute("""
+            SELECT COALESCE(c.name, 'Uncategorized') AS label, SUM(t.amount_cents) AS value
+            FROM transactions t LEFT JOIN categories c ON c.id=t.category_id
+            WHERE t.type='expense' AND substr(t.date,1,7)=?
+            GROUP BY c.id ORDER BY value DESC
+        """, (month,))]
+
+def get_category_monthly_spending(category_id, year):
+    """Months' percentage contributions to one expense category in a year."""
+    with closing(get_connection()) as connection:
+        return [dict(row) for row in connection.execute("""
+            SELECT substr(date,1,7) AS label, SUM(amount_cents) AS value
+            FROM transactions WHERE type='expense' AND category_id=? AND substr(date,1,4)=?
+            GROUP BY substr(date,1,7) ORDER BY label
+        """, (category_id, str(year)))]
